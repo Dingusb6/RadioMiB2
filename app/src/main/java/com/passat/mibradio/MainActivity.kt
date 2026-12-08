@@ -15,6 +15,7 @@ import android.location.Geocoder
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.service.notification.NotificationListenerService
@@ -54,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,6 +76,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
@@ -87,7 +90,8 @@ data class HybridStation(
     val logoUrl: String,
     val brandColorHex: Long = 0xFF0078D7,
     val category: String = "Ogólnopolskie",
-    val rdsPty: String = "POP MUSIC"
+    val rdsPty: String = "POP MUSIC",
+    val replaioUrl: String = ""
 )
 
 enum class VwMibTheme(
@@ -144,6 +148,128 @@ class MainActivity : ComponentActivity() {
 enum class AppScreen { RADIO, MENU, SEARCH, CAR, CLIMATE, AMBIENT, SETTINGS }
 
 private fun getAllPolishStations(): List<HybridStation> = listOf(
+    // --- YANOSIK & EDM (NAPRAWIONE STRUMIENIE + REPLAiO) ---
+    HybridStation(
+        name = "Radio Yanosik",
+        fmFrequencyKhz = 99900,
+        streamUrl = "https://stream.radioyanosik.pl/yanosik",
+        logoUrl = "",
+        brandColorHex = 0xFFFF3D00,
+        category = "EDM / Yanosik",
+        rdsPty = "AUTO / HITS",
+        replaioUrl = "https://replaio.com/pl/radio/radio-yanosik-139288"
+    ),
+    HybridStation(
+        name = "Radio Yanosik EDM",
+        fmFrequencyKhz = 100100,
+        streamUrl = "https://stream.radioyanosik.pl/edm",
+        logoUrl = "",
+        brandColorHex = 0xFF00E5FF,
+        category = "EDM / Yanosik",
+        rdsPty = "EDM / CLUB",
+        replaioUrl = "https://replaio.com/pl/radio/radio-yanosik-edm-139291"
+    ),
+    HybridStation(
+        name = "Radio Yanosik 80s",
+        fmFrequencyKhz = 100300,
+        streamUrl = "https://stream.radioyanosik.pl/80s",
+        logoUrl = "",
+        brandColorHex = 0xFFFF6D00,
+        category = "EDM / Yanosik",
+        rdsPty = "80S / RETRO",
+        replaioUrl = "https://replaio.com/pl/radio/radio-yanosik-80s-139293"
+    ),
+    HybridStation(
+        name = "RMF Dance",
+        fmFrequencyKhz = 96100,
+        streamUrl = "https://rs101-krk.rmfstream.pl/DANCE",
+        logoUrl = "",
+        brandColorHex = 0xFF0091EA,
+        category = "EDM / Yanosik",
+        rdsPty = "EDM / DANCE"
+    ),
+    HybridStation(
+        name = "RMF Club",
+        fmFrequencyKhz = 96300,
+        streamUrl = "https://rs102-krk.rmfstream.pl/CLUB",
+        logoUrl = "",
+        brandColorHex = 0xFF6200EA,
+        category = "EDM / Yanosik",
+        rdsPty = "CLUB / HOUSE"
+    ),
+    HybridStation(
+        name = "Eska Impreska",
+        fmFrequencyKhz = 105800,
+        streamUrl = "https://ic1.smcdn.pl/6140-1.mp3",
+        logoUrl = "",
+        brandColorHex = 0xFFFF6F00,
+        category = "EDM / Yanosik",
+        rdsPty = "PARTY / EDM"
+    ),
+    HybridStation(
+        name = "Radio Party",
+        fmFrequencyKhz = 102000,
+        streamUrl = "https://s2.radioparty.pl:7000/stream",
+        logoUrl = "",
+        brandColorHex = 0xFFD500F9,
+        category = "EDM / Yanosik",
+        rdsPty = "CLUB / TRANCE"
+    ),
+    HybridStation(
+        name = "Radio Party House",
+        fmFrequencyKhz = 102200,
+        streamUrl = "https://s2.radioparty.pl:8010/stream",
+        logoUrl = "",
+        brandColorHex = 0xFF00B8D4,
+        category = "EDM / Yanosik",
+        rdsPty = "DEEP / HOUSE"
+    ),
+    HybridStation(
+        name = "Disco Party",
+        fmFrequencyKhz = 103000,
+        streamUrl = "https://s1.slotex.pl/shoutcast/7598/stream",
+        logoUrl = "",
+        brandColorHex = 0xFF6A1B9A,
+        category = "EDM / Yanosik",
+        rdsPty = "DISCO DANCE"
+    ),
+    HybridStation(
+        name = "FTB Radio",
+        fmFrequencyKhz = 106200,
+        streamUrl = "https://play.radioftb.net:8000/stream",
+        logoUrl = "",
+        brandColorHex = 0xFF2962FF,
+        category = "EDM / Yanosik",
+        rdsPty = "HANDS UP / EDM"
+    ),
+    HybridStation(
+        name = "Open.FM Impreza",
+        fmFrequencyKhz = 101800,
+        streamUrl = "https://stream.open.fm/2",
+        logoUrl = "",
+        brandColorHex = 0xFF00C853,
+        category = "EDM / Yanosik",
+        rdsPty = "DANCE / CLUB"
+    ),
+    HybridStation(
+        name = "Open.FM Club 90",
+        fmFrequencyKhz = 101900,
+        streamUrl = "https://stream.open.fm/8",
+        logoUrl = "",
+        brandColorHex = 0xFFC51162,
+        category = "EDM / Yanosik",
+        rdsPty = "EURODANCE"
+    ),
+    HybridStation(
+        name = "Muzyczne Radio DMC",
+        fmFrequencyKhz = 105800,
+        streamUrl = "https://stream3.nadaje.com:9001/stream",
+        logoUrl = "",
+        brandColorHex = 0xFF1565C0,
+        category = "EDM / Yanosik",
+        rdsPty = "DANCE MIX"
+    ),
+
     // --- OGÓLNOPOLSKIE ---
     HybridStation("RMF FM", 98000, "https://rs6-krk2.rmfstream.pl/RMFFM48", "", 0xFFFFD600, "Ogólnopolskie", "POP / INFO"),
     HybridStation("Radio ZET", 107500, "https://zt02.cdn.eurozet.pl/zet-net.mp3", "", 0xFFD50000, "Ogólnopolskie", "POP MUSIC"),
@@ -169,19 +295,6 @@ private fun getAllPolishStations(): List<HybridStation> = listOf(
     HybridStation("Eska2", 89800, "https://ic1.smcdn.pl/1380-1.mp3", "", 0xFFD84315, "Ogólnopolskie", "POLISH HITS"),
     HybridStation("Radio Wnet", 87800, "https://audio.radiownet.pl:8000/stream64", "", 0xFF4E342E, "Ogólnopolskie", "TALK / FOLK"),
 
-    // --- EDM / KLUBOWE / YANOSIK ---
-    HybridStation("Radio Yanosik", 99900, "https://stream.radioyanosik.pl/yanosik", "", 0xFFFF3D00, "EDM / Yanosik", "AUTO / HITS"),
-    HybridStation("RMF Dance", 96100, "https://rs101-krk.rmfstream.pl/DANCE", "", 0xFF0091EA, "EDM / Yanosik", "EDM / DANCE"),
-    HybridStation("RMF Club", 96300, "https://rs102-krk.rmfstream.pl/CLUB", "", 0xFF6200EA, "EDM / Yanosik", "CLUB / HOUSE"),
-    HybridStation("Eska Impreska", 105800, "https://ic1.smcdn.pl/6140-1.mp3", "", 0xFFFF6F00, "EDM / Yanosik", "PARTY / EDM"),
-    HybridStation("Radio Party", 102000, "https://s2.radioparty.pl:7000/stream", "", 0xFFD500F9, "EDM / Yanosik", "CLUB / TRANCE"),
-    HybridStation("Radio Party House", 102200, "https://s2.radioparty.pl:8010/stream", "", 0xFF00B8D4, "EDM / Yanosik", "DEEP / HOUSE"),
-    HybridStation("Disco Party", 103000, "https://s1.slotex.pl/shoutcast/7598/stream", "", 0xFF6A1B9A, "EDM / Yanosik", "DISCO DANCE"),
-    HybridStation("FTB Radio", 106200, "https://play.radioftb.net:8000/stream", "", 0xFF2962FF, "EDM / Yanosik", "HANDS UP / EDM"),
-    HybridStation("Open.FM Impreza", 101800, "https://stream.open.fm/2", "", 0xFF00C853, "EDM / Yanosik", "DANCE / CLUB"),
-    HybridStation("Open.FM Club 90", 101900, "https://stream.open.fm/8", "", 0xFFC51162, "EDM / Yanosik", "EURODANCE"),
-    HybridStation("Muzyczne Radio DMC", 105800, "https://stream3.nadaje.com:9001/stream", "", 0xFF1565C0, "EDM / Yanosik", "DANCE MIX"),
-
     // --- ŚWIĘTOKRZYSKIE ---
     HybridStation("Radio Kielce", 101400, "https://streaming.radio.kielce.pl:8000/rk1", "", 0xFF0277BD, "Świętokrzyskie", "REGIONAL / INFO"),
     HybridStation("Radio Ostrowiec", 95200, "https://stream.radioostrowiec.pl:8000/stream", "", 0xFFE65100, "Świętokrzyskie", "OSTROWIEC / POP"),
@@ -194,9 +307,9 @@ private fun getAllPolishStations(): List<HybridStation> = listOf(
 private fun getDefaultPresets(): List<HybridStation> {
     val all = getAllPolishStations()
     val preferred = listOf(
-        "RMF FM", "Radio ZET", "Radio Eska", "Radio Yanosik", "Radio Ostrowiec",
-        "Radio Kielce", "RMF MAXX", "Antyradio", "VOX FM", "RMF Dance",
-        "Radio Party", "Radio Rekord Św.", "Radio 357", "Meloradio", "Disco Party"
+        "Radio Yanosik", "Radio Yanosik EDM", "RMF FM", "Radio ZET", "Radio Eska",
+        "Radio Ostrowiec", "Radio Kielce", "RMF Dance", "RMF Club", "Radio Party",
+        "RMF MAXX", "Antyradio", "VOX FM", "Radio Rekord Św.", "Radio 357"
     )
     return preferred.mapNotNull { name -> all.find { it.name == name } }
 }
@@ -213,14 +326,15 @@ private fun saveStationsToPrefs(context: Context, list: List<HybridStation>) {
         obj.put("color", st.brandColorHex)
         obj.put("cat", st.category)
         obj.put("pty", st.rdsPty)
+        obj.put("replaio", st.replaioUrl)
         arr.put(obj)
     }
-    prefs.edit().putString("saved_stations_v3", arr.toString()).apply()
+    prefs.edit().putString("saved_stations_v4", arr.toString()).apply()
 }
 
 private fun loadStationsFromPrefs(context: Context): MutableList<HybridStation> {
     val prefs = context.getSharedPreferences("mib_radio_prefs", Context.MODE_PRIVATE)
-    val raw = prefs.getString("saved_stations_v3", null) ?: return getDefaultPresets().toMutableList()
+    val raw = prefs.getString("saved_stations_v4", null) ?: return getDefaultPresets().toMutableList()
     return try {
         val arr = JSONArray(raw)
         val out = mutableListOf<HybridStation>()
@@ -234,7 +348,8 @@ private fun loadStationsFromPrefs(context: Context): MutableList<HybridStation> 
                     logoUrl = o.optString("logo", ""),
                     brandColorHex = o.optLong("color", 0xFF0078D7),
                     category = o.optString("cat", "Ogólnopolskie"),
-                    rdsPty = o.optString("pty", "POP MUSIC")
+                    rdsPty = o.optString("pty", "POP MUSIC"),
+                    replaioUrl = o.optString("replaio", "")
                 )
             )
         }
@@ -314,8 +429,8 @@ fun PassatMibCompleteApp() {
     var rdsTitle by remember { mutableStateOf("") }
     var isPlaying by remember { mutableStateOf(false) }
 
-    var currentTime by remember { mutableStateOf("10:05") }
-    var fullStreetName by remember { mutableStateOf("Ustalanie pozycji GPS...") }
+    var currentTime by remember { mutableStateOf("08:43") }
+    var currentStreetOnly by remember { mutableStateOf("Ustalanie ulicy...") }
     var gpsFixActive by remember { mutableStateOf(false) }
 
     val yanosikAlert by YanosikAlertState.activeAlert.collectAsState()
@@ -339,10 +454,35 @@ fun PassatMibCompleteApp() {
         }
     }
 
+    fun playStationWithFallback(st: HybridStation, prefixLabel: String = "RDS") {
+        isFmMode = false
+        currentCoverUrl = null
+        rdsArtist = ""
+        rdsTitle = ""
+        rdsRadioText = "$prefixLabel: ${st.name} (${st.category})..."
+
+        scope.launch {
+            val resolvedUrl = resolveWorkingStreamUrl(st)
+            withContext(Dispatchers.Main) {
+                if (!resolvedUrl.isNullOrBlank()) {
+                    exoPlayer.setMediaItem(MediaItem.fromUri(resolvedUrl))
+                    exoPlayer.prepare()
+                    exoPlayer.play()
+                } else {
+                    rdsRadioText = "Brak strumienia dla: ${st.name} — użyj REPLAiO w wyszukiwarce"
+                }
+            }
+        }
+    }
+
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
+            }
+
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                rdsRadioText = "Błąd strumienia — sprawdź internet lub otwórz w REPLAiO"
             }
 
             override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
@@ -364,7 +504,7 @@ fun PassatMibCompleteApp() {
                     rdsRadioText = rawTitle
                 }
 
-                if (rdsRadioText.isNotBlank() && !rdsRadioText.startsWith("Łączenie")) {
+                if (rdsRadioText.isNotBlank() && !rdsRadioText.startsWith("RDS:") && !rdsRadioText.startsWith("Błąd")) {
                     scope.launch {
                         currentCoverUrl = fetchItunesArtwork(rdsRadioText)
                     }
@@ -383,17 +523,11 @@ fun PassatMibCompleteApp() {
         val safeIdx = currentIndex.coerceIn(0, stations.lastIndex)
         val st = stations[safeIdx]
         fmFreqSlider = (st.fmFrequencyKhz / 1000f).coerceIn(87.5f, 108.0f)
-        currentCoverUrl = null
-        rdsArtist = ""
-        rdsTitle = ""
         if (!isFmMode && st.streamUrl.isNotBlank()) {
-            rdsRadioText = "Buforowanie RDS: ${st.name} (${st.category})..."
-            exoPlayer.setMediaItem(MediaItem.fromUri(st.streamUrl))
-            exoPlayer.prepare()
-            exoPlayer.play()
+            playStationWithFallback(st, "RDS")
         } else {
             exoPlayer.pause()
-            rdsRadioText = String.format(Locale.US, "%.1f MHz • FM STEREO • %s", fmFreqSlider, st.rdsPty)
+            rdsRadioText = String.format(Locale.US, "%.1f MHz • FM STEREO", fmFreqSlider)
         }
     }
 
@@ -404,20 +538,18 @@ fun PassatMibCompleteApp() {
         }
     }
 
-    // --- NAPRAWIONA OBSŁUGA GPS (GPS + NETWORK + FUSED + NATYCHMIASTOWY LAST KNOWN) ---
+    // --- GPS: TYLKO NAZWA ULICY (BEZ MIASTA) ---
     DisposableEffect(context, hasLocationPermission) {
         val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
 
-        suspend fun resolveAddressFromLocation(loc: Location) {
+        suspend fun resolveStreetFromLocation(loc: Location) {
             gpsFixActive = true
-            val formatted = reverseGeocodePolish(context, loc.latitude, loc.longitude)
-            if (!formatted.isNullOrBlank()) {
-                withContext(Dispatchers.Main) {
-                    fullStreetName = formatted
-                }
-            } else {
-                withContext(Dispatchers.Main) {
-                    fullStreetName = String.format(Locale.US, "GPS %.4f, %.4f", loc.latitude, loc.longitude)
+            val streetOnly = reverseGeocodeStreetOnly(context, loc.latitude, loc.longitude)
+            withContext(Dispatchers.Main) {
+                currentStreetOnly = if (!streetOnly.isNullOrBlank()) {
+                    streetOnly
+                } else {
+                    String.format(Locale.US, "%.4f, %.4f", loc.latitude, loc.longitude)
                 }
             }
         }
@@ -425,7 +557,7 @@ fun PassatMibCompleteApp() {
         val locListener = object : LocationListener {
             override fun onLocationChanged(loc: Location) {
                 scope.launch(Dispatchers.IO) {
-                    resolveAddressFromLocation(loc)
+                    resolveStreetFromLocation(loc)
                 }
             }
 
@@ -433,7 +565,7 @@ fun PassatMibCompleteApp() {
                 if (!locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) &&
                     !locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
                 ) {
-                    fullStreetName = "Włącz lokalizację GPS"
+                    currentStreetOnly = "Brak GPS"
                     gpsFixActive = false
                 }
             }
@@ -458,10 +590,10 @@ fun PassatMibCompleteApp() {
 
             if (lastBest != null) {
                 scope.launch(Dispatchers.IO) {
-                    resolveAddressFromLocation(lastBest)
+                    resolveStreetFromLocation(lastBest)
                 }
             } else {
-                fullStreetName = "Szukanie satelitów GPS..."
+                currentStreetOnly = "Szukanie ulicy..."
             }
 
             providers.forEach { provider ->
@@ -470,7 +602,7 @@ fun PassatMibCompleteApp() {
                 } catch (_: Exception) { }
             }
         } else {
-            fullStreetName = "Brak uprawnień GPS"
+            currentStreetOnly = "Brak GPS"
             gpsFixActive = false
         }
 
@@ -494,71 +626,77 @@ fun PassatMibCompleteApp() {
                 val activeStation = stations.getOrNull(currentIndex.coerceIn(0, (stations.size - 1).coerceAtLeast(0)))
 
                 Column(modifier = Modifier.fillMaxSize()) {
-                    // GÓRNY PASEK STATUSU VW DISCOVER MEDIA / MIB2
+                    // GÓRNY PASEK STATUSU W STYLU ORYGINALNEGO VW MIB (ZEGAR PO LEWEJ, ULICA PO PRAWEJ ZAMIAST GATUNKU)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0xFF07090C))
-                            .border(0.5.dp, Color(0xFF1F2630))
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                            .height(34.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color(0xFF1A2029), Color(0xFF0B0E13))
+                                )
+                            )
+                            .border(0.5.dp, Color(0xFF2A3342))
+                            .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
+                        // LEWA STRONA: ORYGINALNY ZEGAR MIB + PASMO
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.AccessTime, contentDescription = null, tint = Color(0xFFB0BEC5), modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(currentTime, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = currentTime,
+                                color = Color.White,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.SansSerif,
+                                letterSpacing = 0.5.sp
+                            )
                             Spacer(Modifier.width(12.dp))
                             Box(
                                 modifier = Modifier
-                                    .background(Color(0xFF1A2029), RoundedCornerShape(3.dp))
-                                    .border(0.5.dp, mibAccent.copy(alpha = 0.6f), RoundedCornerShape(3.dp))
+                                    .background(Color(0xFF12171F), RoundedCornerShape(2.dp))
+                                    .border(0.5.dp, mibAccent.copy(alpha = 0.65f), RoundedCornerShape(2.dp))
                                     .padding(horizontal = 6.dp, vertical = 1.dp)
                             ) {
                                 Text(
-                                    text = if (isFmMode) "FM" else "WEB-RDS",
+                                    text = if (isFmMode) "FM" else "WEB",
                                     color = mibAccent,
                                     fontSize = 11.sp,
-                                    fontWeight = FontWeight.ExtraBold
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
                         }
 
+                        // ŚRODEK: STATUS ODTWARZANIA
+                        Text(
+                            text = if (isPlaying) "STEREO" else "PAUZA",
+                            color = if (isPlaying) Color(0xFF81C784) else Color(0xFF90A4AE),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.8.sp
+                        )
+
+                        // PRAWA STRONA: AKTUALNA ULICA (ZAMIAST GATUNKU)
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.Center
+                            horizontalArrangement = Arrangement.End,
+                            modifier = Modifier.widthIn(max = 260.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Navigation,
                                 contentDescription = null,
                                 tint = if (gpsFixActive) mibAccent else Color.Gray,
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(14.dp)
                             )
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(5.dp))
                             Text(
-                                text = fullStreetName,
-                                color = Color(0xFFE0E6ED),
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
+                                text = currentStreetOnly,
+                                color = Color(0xFFECEFF1),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = if (isPlaying) "STEREO" else "PAUZA",
-                                color = if (isPlaying) Color(0xFF66BB6A) else Color.Gray,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = activeStation?.rdsPty ?: "TP",
-                                color = Color(0xFF90A4AE),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.End
                             )
                         }
                     }
@@ -618,8 +756,15 @@ fun PassatMibCompleteApp() {
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier.fillMaxSize()
                                         )
+                                    } else if (activeStation.logoUrl.isNotBlank()) {
+                                        AsyncImage(
+                                            model = ImageRequest.Builder(context).data(activeStation.logoUrl).crossfade(true).build(),
+                                            contentDescription = activeStation.name,
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier.fillMaxSize().padding(6.dp)
+                                        )
                                     } else {
-                                        val txtColor = if (activeStation.brandColorHex == 0xFFFFD600 || activeStation.brandColorHex == 0xFFFFAB00 || activeStation.brandColorHex == 0xFFF9A825) Color.Black else Color.White
+                                        val txtColor = if (activeStation.brandColorHex == 0xFFFFD600 || activeStation.brandColorHex == 0xFFFFAB00 || activeStation.brandColorHex == 0xFFF9A825 || activeStation.brandColorHex == 0xFF00E5FF) Color.Black else Color.White
                                         Text(
                                             text = activeStation.name.uppercase(),
                                             color = txtColor,
@@ -831,7 +976,7 @@ fun PassatMibCompleteApp() {
                                                     )
                                                 } else {
                                                     val badgeColor = Color(st.brandColorHex)
-                                                    val textColor = if (st.brandColorHex == 0xFFFFD600 || st.brandColorHex == 0xFFFFAB00 || st.brandColorHex == 0xFFF9A825) Color.Black else Color.White
+                                                    val textColor = if (st.brandColorHex == 0xFFFFD600 || st.brandColorHex == 0xFFFFAB00 || st.brandColorHex == 0xFFF9A825 || st.brandColorHex == 0xFF00E5FF) Color.Black else Color.White
                                                     Box(
                                                         modifier = Modifier
                                                             .padding(7.dp)
@@ -1001,13 +1146,10 @@ fun PassatMibCompleteApp() {
                     activeTheme = activeTheme,
                     savedStations = stations,
                     onPlayTemp = { st ->
-                        isFmMode = false
-                        rdsArtist = ""
-                        rdsTitle = ""
-                        rdsRadioText = "Podgląd PL: ${st.name} (${st.category})"
-                        exoPlayer.setMediaItem(MediaItem.fromUri(st.streamUrl))
-                        exoPlayer.prepare()
-                        exoPlayer.play()
+                        playStationWithFallback(st, "Podgląd PL")
+                    },
+                    onOpenReplaio = { st ->
+                        openStationInReplaio(context, st)
                     },
                     onRequestAssign = { st ->
                         stationToAssign = st
@@ -1076,9 +1218,18 @@ fun PassatMibCompleteApp() {
             AppScreen.SETTINGS -> {
                 MibSettingsScreen(
                     activeTheme = activeTheme,
+                    savedStations = stations,
+                    currentIndex = currentIndex,
                     onSelectTheme = { newTheme ->
                         activeTheme = newTheme
                         saveThemeToPrefs(context, newTheme)
+                    },
+                    onSaveCustomLogo = { slotIdx, customLogoUrl ->
+                        if (slotIdx in stations.indices) {
+                            stations[slotIdx] = stations[slotIdx].copy(logoUrl = customLogoUrl.trim())
+                            saveStationsToPrefs(context, stations)
+                            Toast.makeText(context, "Zapisano własne logo dla: ${stations[slotIdx].name}", Toast.LENGTH_SHORT).show()
+                        }
                     },
                     onResetStations = {
                         stations.clear()
@@ -1301,7 +1452,7 @@ fun MibGridMenuScreen(
                 MibMenuTile("Ambient LED", Icons.Default.Lightbulb, Color(0xFF8E24AA), Modifier.weight(1f)) {
                     onSelectScreen(AppScreen.AMBIENT)
                 }
-                MibMenuTile("Motywy / Ust.", Icons.Default.Palette, activeTheme.accent, Modifier.weight(1f)) {
+                MibMenuTile("Loga / Motywy", Icons.Default.Palette, activeTheme.accent, Modifier.weight(1f)) {
                     onSelectScreen(AppScreen.SETTINGS)
                 }
             }
@@ -1359,6 +1510,7 @@ fun PolishStationSearchScreen(
     activeTheme: VwMibTheme,
     savedStations: List<HybridStation>,
     onPlayTemp: (HybridStation) -> Unit,
+    onOpenReplaio: (HybridStation) -> Unit,
     onRequestAssign: (HybridStation) -> Unit,
     onSelectSaved: (Int) -> Unit,
     onClose: () -> Unit
@@ -1370,7 +1522,7 @@ fun PolishStationSearchScreen(
     var isSearchingOnline by remember { mutableStateOf(false) }
     var onlinePolishResults by remember { mutableStateOf<List<HybridStation>>(emptyList()) }
 
-    val categories = listOf("Wszystkie", "Ogólnopolskie", "EDM / Yanosik", "Świętokrzyskie", "Zapisane (1-15)")
+    val categories = listOf("Wszystkie", "EDM / Yanosik", "Ogólnopolskie", "Świętokrzyskie", "Zapisane (1-15)")
 
     val filteredBuiltIn = remember(query, selectedCategory) {
         allBuiltInPolish.filter { st ->
@@ -1398,7 +1550,7 @@ fun PolishStationSearchScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("Polska Baza Stacji (${allBuiltInPolish.size} wbudowanych + PL Online)", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text("Polska Baza Stacji (${allBuiltInPolish.size} wbudowanych + PL Online / REPLAiO)", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             Button(
                 onClick = onClose,
                 colors = ButtonDefaults.buttonColors(containerColor = activeTheme.accent)
@@ -1440,7 +1592,7 @@ fun PolishStationSearchScreen(
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Szukaj tylko w PL: np. Ostrowiec, Kielce, Yanosik, EDM, RMF...", color = Color.Gray) },
+                placeholder = { Text("Szukaj tylko w PL: np. Yanosik EDM, Ostrowiec, Kielce, RMF...", color = Color.Gray) },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -1526,16 +1678,18 @@ fun PolishStationSearchScreen(
                                     maxLines = 1
                                 )
                             }
-                            Row {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 OutlinedButton(onClick = { onPlayTemp(st) }) {
-                                    Text("Odsłuchaj", color = Color.White, fontSize = 12.sp)
+                                    Text("Graj", color = Color.White, fontSize = 12.sp)
                                 }
-                                Spacer(Modifier.width(8.dp))
+                                OutlinedButton(onClick = { onOpenReplaio(st) }) {
+                                    Text("REPLAiO", color = Color(0xFF4FC3F7), fontSize = 12.sp)
+                                }
                                 Button(
                                     onClick = { onRequestAssign(st) },
                                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32))
                                 ) {
-                                    Text("Zapisz w...", fontSize = 12.sp)
+                                    Text("Zapisz", fontSize = 12.sp)
                                 }
                             }
                         }
@@ -1549,60 +1703,137 @@ fun PolishStationSearchScreen(
 @Composable
 fun MibSettingsScreen(
     activeTheme: VwMibTheme,
+    savedStations: List<HybridStation>,
+    currentIndex: Int,
     onSelectTheme: (VwMibTheme) -> Unit,
+    onSaveCustomLogo: (Int, String) -> Unit,
     onResetStations: () -> Unit,
     onBack: () -> Unit
 ) {
+    var selectedSlot by remember { mutableIntStateOf(currentIndex.coerceIn(0, (savedStations.size - 1).coerceAtLeast(0))) }
+    var customLogoInput by remember(selectedSlot, savedStations.size) {
+        mutableStateOf(savedStations.getOrNull(selectedSlot)?.logoUrl ?: "")
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFF0D1015))
-            .padding(20.dp),
+            .padding(18.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("USTAWIENIA SYSTEMU MIB2 / MOTYWY VW", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Text("USTAWIENIA MIB2 — MOTYWY VW I WŁASNE LOGO STACJI", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             Button(onClick = onBack, colors = ButtonDefaults.buttonColors(containerColor = activeTheme.accent)) {
                 Text("Powrót")
             }
         }
 
         Column {
-            Text("Wybierz schemat kolorystyczny kokpitu VW Discover Media:", color = Color.LightGray, fontSize = 15.sp)
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Motyw kolorystyczny VW:", color = Color.LightGray, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 VwMibTheme.entries.forEach { theme ->
                     val selected = theme == activeTheme
-                    Column(
+                    Row(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(5.dp))
                             .background(if (selected) Color(0xFF1F2733) else Color(0xFF151921))
-                            .border(if (selected) 2.dp else 1.dp, if (selected) theme.accent else Color(0xFF333E4F), RoundedCornerShape(6.dp))
+                            .border(if (selected) 2.dp else 1.dp, if (selected) theme.accent else Color(0xFF333E4F), RoundedCornerShape(5.dp))
                             .clickable { onSelectTheme(theme) }
-                            .padding(12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(18.dp)
                                 .clip(CircleShape)
                                 .background(theme.accent)
-                                .border(2.dp, Color.White, CircleShape)
                         )
-                        Spacer(Modifier.height(8.dp))
-                        Text(theme.label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                        Spacer(Modifier.width(6.dp))
+                        Text(theme.label.removePrefix("VW "), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF151A22), RoundedCornerShape(6.dp))
+                .border(1.dp, Color(0xFF2B3545), RoundedCornerShape(6.dp))
+                .padding(12.dp)
+        ) {
+            Text("Wklej własne logo stacji (URL https://... lub ścieżka pliku lokalnego):", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+
+            LazyColumn(modifier = Modifier.height(64.dp)) {
+                items(savedStations.size) { idx ->
+                    val st = savedStations[idx]
+                    val isPicked = idx == selectedSlot
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 2.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(if (isPicked) activeTheme.selectionBg else Color(0xFF1C232E))
+                            .clickable {
+                                selectedSlot = idx
+                                customLogoInput = st.logoUrl
+                            }
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("${idx + 1}. ${st.name}", color = Color.White, fontSize = 12.sp, fontWeight = if (isPicked) FontWeight.Bold else FontWeight.Normal)
+                        Text(if (st.logoUrl.isBlank()) "Domyślny badge" else "Własne logo", color = if (st.logoUrl.isBlank()) Color.Gray else Color(0xFF66BB6A), fontSize = 11.sp)
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = customLogoInput,
+                    onValueChange = { customLogoInput = it },
+                    placeholder = { Text("Wklej link do obrazka PNG/JPG lub /sdcard/...", color = Color.Gray, fontSize = 12.sp) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        focusedBorderColor = activeTheme.accent,
+                        unfocusedBorderColor = Color.Gray
+                    )
+                )
+                Spacer(Modifier.width(8.dp))
+                Button(
+                    onClick = { onSaveCustomLogo(selectedSlot, customLogoInput) },
+                    modifier = Modifier.height(50.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32))
+                ) {
+                    Text("Zapisz logo")
+                }
+                Spacer(Modifier.width(6.dp))
+                OutlinedButton(
+                    onClick = {
+                        customLogoInput = ""
+                        onSaveCustomLogo(selectedSlot, "")
+                    },
+                    modifier = Modifier.height(50.dp)
+                ) {
+                    Text("Wyczyść", color = Color.LightGray)
                 }
             }
         }
 
         Button(
             onClick = onResetStations,
-            modifier = Modifier.fillMaxWidth().height(48.dp),
+            modifier = Modifier.fillMaxWidth().height(42.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF37474F))
         ) {
-            Text("Przywróć fabryczną listę 15 polskich stacji na kafelkach")
+            Text("Przywróć fabryczną listę 15 polskich stacji na kafelkach", fontSize = 13.sp)
         }
     }
 }
@@ -1823,7 +2054,83 @@ private fun scanAndConnectBle(context: Context, gatts: MutableList<BluetoothGatt
     })
 }
 
-private suspend fun reverseGeocodePolish(context: Context, lat: Double, lon: Double): String? {
+private fun openStationInReplaio(context: Context, st: HybridStation) {
+    val targetUrl = st.replaioUrl.ifBlank {
+        val q = URLEncoder.encode(st.name, "UTF-8")
+        "https://replaio.com/pl/search?q=$q"
+    }
+    val replaioPackage = "com.replaio.radio"
+    val appIntent = context.packageManager.getLaunchIntentForPackage(replaioPackage)
+    try {
+        if (appIntent != null) {
+            val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
+                setPackage(replaioPackage)
+            }
+            context.startActivity(viewIntent)
+        } else {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+        }
+    } catch (_: Exception) {
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+        } catch (_: Exception) {
+            Toast.makeText(context, "Nie udało się otworzyć REPLAiO", Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
+private suspend fun resolveWorkingStreamUrl(st: HybridStation): String? = withContext(Dispatchers.IO) {
+    val candidates = mutableListOf<String>()
+    if (st.streamUrl.isNotBlank()) candidates.add(st.streamUrl)
+
+    when {
+        st.name.equals("Radio Yanosik EDM", true) -> {
+            candidates.addAll(
+                listOf(
+                    "https://stream.radioyanosik.pl/edm",
+                    "https://s1.radioyanosik.pl/edm",
+                    "https://stream.radioyanosik.pl/yanosik"
+                )
+            )
+        }
+        st.name.equals("Radio Yanosik", true) -> {
+            candidates.addAll(
+                listOf(
+                    "https://stream.radioyanosik.pl/yanosik",
+                    "https://s1.radioyanosik.pl/yanosik",
+                    "https://stream.radioyanosik.pl/edm"
+                )
+            )
+        }
+    }
+
+    for (url in candidates.distinct()) {
+        if (isStreamReachable(url)) return@withContext url
+    }
+
+    val fallback = searchPolishRadioBrowserOnly(st.name).firstOrNull()?.streamUrl
+    fallback ?: candidates.firstOrNull()
+}
+
+private fun isStreamReachable(streamUrl: String): Boolean {
+    return try {
+        val conn = (URL(streamUrl).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            setRequestProperty("Icy-MetaData", "1")
+            connectTimeout = 3500
+            readTimeout = 3500
+            instanceFollowRedirects = true
+        }
+        conn.connect()
+        val code = conn.responseCode
+        conn.disconnect()
+        code in 200..299 || code == 302
+    } catch (_: Exception) {
+        false
+    }
+}
+
+private suspend fun reverseGeocodeStreetOnly(context: Context, lat: Double, lon: Double): String? {
     return try {
         val geocoder = Geocoder(context, Locale("pl", "PL"))
         val address: Address? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -1843,15 +2150,13 @@ private suspend fun reverseGeocodePolish(context: Context, lat: Double, lon: Dou
             geocoder.getFromLocation(lat, lon, 1)?.firstOrNull()
         }
 
-        if (address != null) {
-            val street = address.thoroughfare
-            val number = address.subThoroughfare
-            val city = address.locality ?: address.subAdminArea
-            listOfNotNull(
-                if (!street.isNullOrBlank()) listOfNotNull(street, number).joinToString(" ") else null,
-                city
-            ).filter { it.isNotBlank() }.distinct().joinToString(", ")
-        } else null
+        val street = address?.thoroughfare?.trim()
+        val number = address?.subThoroughfare?.trim()
+        when {
+            !street.isNullOrBlank() && !number.isNullOrBlank() -> "$street $number"
+            !street.isNullOrBlank() -> street
+            else -> null
+        }
     } catch (_: Exception) {
         null
     }
@@ -1868,16 +2173,18 @@ private suspend fun searchPolishRadioBrowserOnly(query: String): List<HybridStat
             val o = arr.getJSONObject(i)
             val stream = o.optString("url_resolved").ifBlank { o.optString("url") }
             if (stream.isNotBlank()) {
+                val stationName = o.optString("name", "Polskie Radio").trim()
                 val tags = o.optString("tags", "POLSKA").uppercase().take(22).ifBlank { "POLSKA" }
                 results.add(
                     HybridStation(
-                        name = o.optString("name", "Polskie Radio").trim(),
+                        name = stationName,
                         fmFrequencyKhz = 98000,
                         streamUrl = stream,
                         logoUrl = o.optString("favicon", ""),
                         brandColorHex = 0xFF1565C0,
                         category = "Online PL",
-                        rdsPty = tags
+                        rdsPty = tags,
+                        replaioUrl = "https://replaio.com/pl/search?q=${URLEncoder.encode(stationName, "UTF-8")}"
                     )
                 )
             }
