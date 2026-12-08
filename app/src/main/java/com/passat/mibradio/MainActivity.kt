@@ -10,7 +10,9 @@ import android.bluetooth.le.ScanResult
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.Address
 import android.location.Geocoder
+import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
@@ -68,6 +70,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -75,14 +78,30 @@ import java.net.URL
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.*
+import kotlin.coroutines.resume
 
 data class HybridStation(
     val name: String,
     val fmFrequencyKhz: Int,
     val streamUrl: String,
     val logoUrl: String,
-    val brandColorHex: Long = 0xFF0078D7
+    val brandColorHex: Long = 0xFF0078D7,
+    val category: String = "Ogólnopolskie",
+    val rdsPty: String = "POP MUSIC"
 )
+
+enum class VwMibTheme(
+    val label: String,
+    val accent: Color,
+    val accentDark: Color,
+    val selectionBg: Color
+) {
+    VW_BLUE("VW Discover Blue", Color(0xFF1E88E5), Color(0xFF0D47A1), Color(0xFF1565C0)),
+    GTI_RED("VW GTI Red", Color(0xFFE53935), Color(0xFF8E0000), Color(0xFFC62828)),
+    GTE_CYAN("VW GTE / e-Golf", Color(0xFF00ACC1), Color(0xFF006064), Color(0xFF00838F)),
+    R_LINE_AMBER("VW Amber Gold", Color(0xFFFFB300), Color(0xFF8D6E00), Color(0xFFEF6C00)),
+    SKODA_GREEN("VAG Green", Color(0xFF43A047), Color(0xFF1B5E20), Color(0xFF2E7D32))
+}
 
 data class YanosikEvent(
     val title: String,
@@ -122,25 +141,65 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-enum class AppScreen { RADIO, MENU, SEARCH, CAR, CLIMATE, AMBIENT }
+enum class AppScreen { RADIO, MENU, SEARCH, CAR, CLIMATE, AMBIENT, SETTINGS }
 
-private fun getDefaultStations(): List<HybridStation> = listOf(
-    HybridStation("RMF FM", 98000, "https://rs6-krk2.rmfstream.pl/RMFFM48", "", 0xFFFFD600),
-    HybridStation("Radio ZET", 107500, "https://zt02.cdn.eurozet.pl/zet-net.mp3", "", 0xFFD50000),
-    HybridStation("Radio Eska", 105600, "https://ic1.smcdn.pl/2380-1.mp3", "", 0xFFFF6D00),
-    HybridStation("Antyradio", 94000, "https://an.cdn.eurozet.pl/ant-waw.mp3", "", 0xFF212121),
-    HybridStation("RMF MAXX", 95800, "https://rs9-krk2.rmfstream.pl/RMFMAXX48", "", 0xFF00B0FF),
-    HybridStation("VOX FM", 104400, "https://ic1.smcdn.pl/3990-1.mp3", "", 0xFFAA00FF),
-    HybridStation("Meloradio", 97800, "https://ml.cdn.eurozet.pl/mel-net.mp3", "", 0xFFFF4081),
-    HybridStation("TOK FM", 97700, "https://radiostream.pl/tuba10-1.mp3", "", 0xFF00C853),
-    HybridStation("Radio 357", 99100, "https://stream.rcs.revma.com/ye5kghkgcm0uv", "", 0xFFFFAB00),
-    HybridStation("Nowy Świat", 100500, "https://stream.rcs.revma.com/ypqt40u0x1zuv", "", 0xFF1565C0),
-    HybridStation("Radio Pogoda", 88400, "https://radiostream.pl/tuba38-1.mp3", "", 0xFF2E7D32),
-    HybridStation("Eska Rock", 93300, "https://ic1.smcdn.pl/5380-1.mp3", "", 0xFFB71C1C),
-    HybridStation("Chillizet", 101500, "https://ch.cdn.eurozet.pl/chi-net.mp3", "", 0xFF00838F),
-    HybridStation("Radio Plus", 96500, "https://ic1.smcdn.pl/4010-1.mp3", "", 0xFFEF6C00),
-    HybridStation("Disco Party", 103000, "https://s1.slotex.pl/shoutcast/7598/stream", "", 0xFF6A1B9A)
+private fun getAllPolishStations(): List<HybridStation> = listOf(
+    // --- OGÓLNOPOLSKIE ---
+    HybridStation("RMF FM", 98000, "https://rs6-krk2.rmfstream.pl/RMFFM48", "", 0xFFFFD600, "Ogólnopolskie", "POP / INFO"),
+    HybridStation("Radio ZET", 107500, "https://zt02.cdn.eurozet.pl/zet-net.mp3", "", 0xFFD50000, "Ogólnopolskie", "POP MUSIC"),
+    HybridStation("Radio Eska", 105600, "https://ic1.smcdn.pl/2380-1.mp3", "", 0xFFFF6D00, "Ogólnopolskie", "HITS / DANCE"),
+    HybridStation("RMF MAXX", 95800, "https://rs9-krk2.rmfstream.pl/RMFMAXX48", "", 0xFF00B0FF, "Ogólnopolskie", "HOT HITS"),
+    HybridStation("Antyradio", 94000, "https://an.cdn.eurozet.pl/ant-waw.mp3", "", 0xFF212121, "Ogólnopolskie", "ROCK MUSIC"),
+    HybridStation("VOX FM", 104400, "https://ic1.smcdn.pl/3990-1.mp3", "", 0xFFAA00FF, "Ogólnopolskie", "DANCE / DISCO"),
+    HybridStation("Meloradio", 97800, "https://ml.cdn.eurozet.pl/mel-net.mp3", "", 0xFFFF4081, "Ogólnopolskie", "EASY LISTENING"),
+    HybridStation("TOK FM", 97700, "https://radiostream.pl/tuba10-1.mp3", "", 0xFF00C853, "Ogólnopolskie", "NEWS / TALK"),
+    HybridStation("Radio 357", 99100, "https://stream.rcs.revma.com/ye5kghkgcm0uv", "", 0xFFFFAB00, "Ogólnopolskie", "VARIED / ROCK"),
+    HybridStation("Nowy Świat", 100500, "https://stream.rcs.revma.com/ypqt40u0x1zuv", "", 0xFF1565C0, "Ogólnopolskie", "VARIED"),
+    HybridStation("Radio Pogoda", 88400, "https://radiostream.pl/tuba38-1.mp3", "", 0xFF2E7D32, "Ogólnopolskie", "OLDIES"),
+    HybridStation("Eska Rock", 93300, "https://ic1.smcdn.pl/5380-1.mp3", "", 0xFFB71C1C, "Ogólnopolskie", "ROCK"),
+    HybridStation("Chillizet", 101500, "https://ch.cdn.eurozet.pl/chi-net.mp3", "", 0xFF00838F, "Ogólnopolskie", "CHILLOUT"),
+    HybridStation("Radio Plus", 96500, "https://ic1.smcdn.pl/4010-1.mp3", "", 0xFFEF6C00, "Ogólnopolskie", "CLASSIC HITS"),
+    HybridStation("Złote Przeboje", 100100, "https://radiostream.pl/tuba9-1.mp3", "", 0xFFF9A825, "Ogólnopolskie", "OLDIES / POP"),
+    HybridStation("PR Jedynka", 92300, "https://mp3.polskieradio.pl:8900/", "", 0xFF0D47A1, "Ogólnopolskie", "INFO / POP"),
+    HybridStation("PR Dwójka", 104900, "https://mp3.polskieradio.pl:8902/", "", 0xFF4527A0, "Ogólnopolskie", "CLASSICAL"),
+    HybridStation("PR Trójka", 98800, "https://mp3.polskieradio.pl:8904/", "", 0xFFC62828, "Ogólnopolskie", "CULTURE / ROCK"),
+    HybridStation("PR Czwórka", 102400, "https://mp3.polskieradio.pl:8906/", "", 0xFF00897B, "Ogólnopolskie", "ELECTRONIC"),
+    HybridStation("Polskie Radio 24", 101000, "https://mp3.polskieradio.pl:8480/", "", 0xFF283593, "Ogólnopolskie", "NEWS"),
+    HybridStation("Rock Radio", 103700, "https://radiostream.pl/tuba8-1.mp3", "", 0xFF37474F, "Ogólnopolskie", "CLASSIC ROCK"),
+    HybridStation("Eska2", 89800, "https://ic1.smcdn.pl/1380-1.mp3", "", 0xFFD84315, "Ogólnopolskie", "POLISH HITS"),
+    HybridStation("Radio Wnet", 87800, "https://audio.radiownet.pl:8000/stream64", "", 0xFF4E342E, "Ogólnopolskie", "TALK / FOLK"),
+
+    // --- EDM / KLUBOWE / YANOSIK ---
+    HybridStation("Radio Yanosik", 99900, "https://stream.radioyanosik.pl/yanosik", "", 0xFFFF3D00, "EDM / Yanosik", "AUTO / HITS"),
+    HybridStation("RMF Dance", 96100, "https://rs101-krk.rmfstream.pl/DANCE", "", 0xFF0091EA, "EDM / Yanosik", "EDM / DANCE"),
+    HybridStation("RMF Club", 96300, "https://rs102-krk.rmfstream.pl/CLUB", "", 0xFF6200EA, "EDM / Yanosik", "CLUB / HOUSE"),
+    HybridStation("Eska Impreska", 105800, "https://ic1.smcdn.pl/6140-1.mp3", "", 0xFFFF6F00, "EDM / Yanosik", "PARTY / EDM"),
+    HybridStation("Radio Party", 102000, "https://s2.radioparty.pl:7000/stream", "", 0xFFD500F9, "EDM / Yanosik", "CLUB / TRANCE"),
+    HybridStation("Radio Party House", 102200, "https://s2.radioparty.pl:8010/stream", "", 0xFF00B8D4, "EDM / Yanosik", "DEEP / HOUSE"),
+    HybridStation("Disco Party", 103000, "https://s1.slotex.pl/shoutcast/7598/stream", "", 0xFF6A1B9A, "EDM / Yanosik", "DISCO DANCE"),
+    HybridStation("FTB Radio", 106200, "https://play.radioftb.net:8000/stream", "", 0xFF2962FF, "EDM / Yanosik", "HANDS UP / EDM"),
+    HybridStation("Open.FM Impreza", 101800, "https://stream.open.fm/2", "", 0xFF00C853, "EDM / Yanosik", "DANCE / CLUB"),
+    HybridStation("Open.FM Club 90", 101900, "https://stream.open.fm/8", "", 0xFFC51162, "EDM / Yanosik", "EURODANCE"),
+    HybridStation("Muzyczne Radio DMC", 105800, "https://stream3.nadaje.com:9001/stream", "", 0xFF1565C0, "EDM / Yanosik", "DANCE MIX"),
+
+    // --- ŚWIĘTOKRZYSKIE ---
+    HybridStation("Radio Kielce", 101400, "https://streaming.radio.kielce.pl:8000/rk1", "", 0xFF0277BD, "Świętokrzyskie", "REGIONAL / INFO"),
+    HybridStation("Radio Ostrowiec", 95200, "https://stream.radioostrowiec.pl:8000/stream", "", 0xFFE65100, "Świętokrzyskie", "OSTROWIEC / POP"),
+    HybridStation("Radio eM Kielce", 107900, "https://stream.emkielce.pl:8000/emkielce.mp3", "", 0xFF1976D2, "Świętokrzyskie", "REGIONAL"),
+    HybridStation("Radio Rekord Św.", 100800, "https://stream4.nadaje.com:8300/rekordswietokrzyskie", "", 0xFFD32F2F, "Świętokrzyskie", "KIELCE / HITS"),
+    HybridStation("Radio Fama Kielce", 100800, "https://stream2.nadaje.com:8076/", "", 0xFF7B1FA2, "Świętokrzyskie", "KIELCE / POP"),
+    HybridStation("Eska Kielce", 103300, "https://ic1.smcdn.pl/2290-1.mp3", "", 0xFFFF6D00, "Świętokrzyskie", "KIELCE / HITS")
 )
+
+private fun getDefaultPresets(): List<HybridStation> {
+    val all = getAllPolishStations()
+    val preferred = listOf(
+        "RMF FM", "Radio ZET", "Radio Eska", "Radio Yanosik", "Radio Ostrowiec",
+        "Radio Kielce", "RMF MAXX", "Antyradio", "VOX FM", "RMF Dance",
+        "Radio Party", "Radio Rekord Św.", "Radio 357", "Meloradio", "Disco Party"
+    )
+    return preferred.mapNotNull { name -> all.find { it.name == name } }
+}
 
 private fun saveStationsToPrefs(context: Context, list: List<HybridStation>) {
     val prefs = context.getSharedPreferences("mib_radio_prefs", Context.MODE_PRIVATE)
@@ -152,14 +211,16 @@ private fun saveStationsToPrefs(context: Context, list: List<HybridStation>) {
         obj.put("url", st.streamUrl)
         obj.put("logo", st.logoUrl)
         obj.put("color", st.brandColorHex)
+        obj.put("cat", st.category)
+        obj.put("pty", st.rdsPty)
         arr.put(obj)
     }
-    prefs.edit().putString("saved_stations_v2", arr.toString()).apply()
+    prefs.edit().putString("saved_stations_v3", arr.toString()).apply()
 }
 
 private fun loadStationsFromPrefs(context: Context): MutableList<HybridStation> {
     val prefs = context.getSharedPreferences("mib_radio_prefs", Context.MODE_PRIVATE)
-    val raw = prefs.getString("saved_stations_v2", null) ?: return getDefaultStations().toMutableList()
+    val raw = prefs.getString("saved_stations_v3", null) ?: return getDefaultPresets().toMutableList()
     return try {
         val arr = JSONArray(raw)
         val out = mutableListOf<HybridStation>()
@@ -171,13 +232,32 @@ private fun loadStationsFromPrefs(context: Context): MutableList<HybridStation> 
                     fmFrequencyKhz = o.optInt("fm", 98000),
                     streamUrl = o.optString("url", ""),
                     logoUrl = o.optString("logo", ""),
-                    brandColorHex = o.optLong("color", 0xFF0078D7)
+                    brandColorHex = o.optLong("color", 0xFF0078D7),
+                    category = o.optString("cat", "Ogólnopolskie"),
+                    rdsPty = o.optString("pty", "POP MUSIC")
                 )
             )
         }
-        if (out.isEmpty()) getDefaultStations().toMutableList() else out
-    } catch (e: Exception) {
-        getDefaultStations().toMutableList()
+        if (out.isEmpty()) getDefaultPresets().toMutableList() else out
+    } catch (_: Exception) {
+        getDefaultPresets().toMutableList()
+    }
+}
+
+private fun saveThemeToPrefs(context: Context, theme: VwMibTheme) {
+    context.getSharedPreferences("mib_radio_prefs", Context.MODE_PRIVATE)
+        .edit()
+        .putString("vw_theme", theme.name)
+        .apply()
+}
+
+private fun loadThemeFromPrefs(context: Context): VwMibTheme {
+    val saved = context.getSharedPreferences("mib_radio_prefs", Context.MODE_PRIVATE)
+        .getString("vw_theme", VwMibTheme.VW_BLUE.name)
+    return try {
+        VwMibTheme.valueOf(saved ?: VwMibTheme.VW_BLUE.name)
+    } catch (_: Exception) {
+        VwMibTheme.VW_BLUE
     }
 }
 
@@ -188,12 +268,25 @@ fun PassatMibCompleteApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    var hasLocationPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { }
+    ) { result ->
+        hasLocationPermission = (result[Manifest.permission.ACCESS_FINE_LOCATION] == true) ||
+            (result[Manifest.permission.ACCESS_COARSE_LOCATION] == true)
+    }
 
     LaunchedEffect(Unit) {
-        val perms = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION)
+        val perms = mutableListOf(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             perms.add(Manifest.permission.BLUETOOTH_SCAN)
             perms.add(Manifest.permission.BLUETOOTH_CONNECT)
@@ -207,6 +300,7 @@ fun PassatMibCompleteApp() {
         }
     }
 
+    var activeTheme by remember { mutableStateOf(loadThemeFromPrefs(context)) }
     var currentScreen by remember { mutableStateOf(AppScreen.RADIO) }
     var currentIndex by remember { mutableIntStateOf(0) }
     var isFmMode by remember { mutableStateOf(false) }
@@ -215,14 +309,16 @@ fun PassatMibCompleteApp() {
 
     var showCoverMode by remember { mutableStateOf(false) }
     var currentCoverUrl by remember { mutableStateOf<String?>(null) }
-    var trackOrRadioText by remember { mutableStateOf("Gotowy do odtwarzania") }
+    var rdsRadioText by remember { mutableStateOf("Gotowy do odtwarzania") }
+    var rdsArtist by remember { mutableStateOf("") }
+    var rdsTitle by remember { mutableStateOf("") }
     var isPlaying by remember { mutableStateOf(false) }
 
     var currentTime by remember { mutableStateOf("10:05") }
-    var fullStreetName by remember { mutableStateOf("GPS: Aktywny") }
+    var fullStreetName by remember { mutableStateOf("Ustalanie pozycji GPS...") }
+    var gpsFixActive by remember { mutableStateOf(false) }
 
     val yanosikAlert by YanosikAlertState.activeAlert.collectAsState()
-
     var stationToAssign by remember { mutableStateOf<HybridStation?>(null) }
 
     var leftTemp by remember { mutableFloatStateOf(20.5f) }
@@ -250,13 +346,27 @@ fun PassatMibCompleteApp() {
             }
 
             override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
-                val title = mediaMetadata.title?.toString()
-                val artist = mediaMetadata.artist?.toString()
-                val full = listOfNotNull(artist, title).filter { it.isNotBlank() }.joinToString(" - ")
-                if (full.isNotBlank()) {
-                    trackOrRadioText = full
+                val rawTitle = mediaMetadata.title?.toString()?.trim().orEmpty()
+                val rawArtist = mediaMetadata.artist?.toString()?.trim().orEmpty()
+
+                if (rawArtist.isNotBlank() && rawTitle.isNotBlank()) {
+                    rdsArtist = rawArtist
+                    rdsTitle = rawTitle
+                    rdsRadioText = "$rawArtist - $rawTitle"
+                } else if (rawTitle.contains(" - ")) {
+                    val parts = rawTitle.split(" - ", limit = 2)
+                    rdsArtist = parts[0].trim()
+                    rdsTitle = parts[1].trim()
+                    rdsRadioText = rawTitle
+                } else if (rawTitle.isNotBlank()) {
+                    rdsArtist = ""
+                    rdsTitle = rawTitle
+                    rdsRadioText = rawTitle
+                }
+
+                if (rdsRadioText.isNotBlank() && !rdsRadioText.startsWith("Łączenie")) {
                     scope.launch {
-                        currentCoverUrl = fetchItunesArtwork(full)
+                        currentCoverUrl = fetchItunesArtwork(rdsRadioText)
                     }
                 }
             }
@@ -274,52 +384,94 @@ fun PassatMibCompleteApp() {
         val st = stations[safeIdx]
         fmFreqSlider = (st.fmFrequencyKhz / 1000f).coerceIn(87.5f, 108.0f)
         currentCoverUrl = null
+        rdsArtist = ""
+        rdsTitle = ""
         if (!isFmMode && st.streamUrl.isNotBlank()) {
-            trackOrRadioText = "Łączenie: ${st.name}..."
+            rdsRadioText = "Buforowanie RDS: ${st.name} (${st.category})..."
             exoPlayer.setMediaItem(MediaItem.fromUri(st.streamUrl))
             exoPlayer.prepare()
             exoPlayer.play()
         } else {
             exoPlayer.pause()
-            trackOrRadioText = String.format(Locale.US, "%.1f MHz • FM RDS", fmFreqSlider)
+            rdsRadioText = String.format(Locale.US, "%.1f MHz • FM STEREO • %s", fmFreqSlider, st.rdsPty)
         }
     }
 
     LaunchedEffect(Unit) {
         while (true) {
             currentTime = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-            delay(10000)
+            delay(5000)
         }
     }
 
-    DisposableEffect(context) {
+    // --- NAPRAWIONA OBSŁUGA GPS (GPS + NETWORK + FUSED + NATYCHMIASTOWY LAST KNOWN) ---
+    DisposableEffect(context, hasLocationPermission) {
         val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        val hasPerm = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.ACCESS_FINE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
 
-        val locListener = LocationListener { loc ->
-            scope.launch(Dispatchers.IO) {
-                try {
-                    @Suppress("DEPRECATION")
-                    val addresses = Geocoder(context, Locale("pl", "PL")).getFromLocation(loc.latitude, loc.longitude, 1)
-                    val street = addresses?.firstOrNull()?.thoroughfare ?: addresses?.firstOrNull()?.locality
-                    if (!street.isNullOrBlank()) {
-                        withContext(Dispatchers.Main) {
-                            fullStreetName = street
-                        }
-                    }
-                } catch (_: Exception) { }
+        suspend fun resolveAddressFromLocation(loc: Location) {
+            gpsFixActive = true
+            val formatted = reverseGeocodePolish(context, loc.latitude, loc.longitude)
+            if (!formatted.isNullOrBlank()) {
+                withContext(Dispatchers.Main) {
+                    fullStreetName = formatted
+                }
+            } else {
+                withContext(Dispatchers.Main) {
+                    fullStreetName = String.format(Locale.US, "GPS %.4f, %.4f", loc.latitude, loc.longitude)
+                }
             }
         }
 
-        if (hasPerm) {
-            try {
-                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 8000L, 15f, locListener)
-            } catch (_: Exception) { }
+        val locListener = object : LocationListener {
+            override fun onLocationChanged(loc: Location) {
+                scope.launch(Dispatchers.IO) {
+                    resolveAddressFromLocation(loc)
+                }
+            }
+
+            override fun onProviderDisabled(provider: String) {
+                if (!locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) &&
+                    !locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+                ) {
+                    fullStreetName = "Włącz lokalizację GPS"
+                    gpsFixActive = false
+                }
+            }
+        }
+
+        if (hasLocationPermission) {
+            val providers = listOfNotNull(
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) LocationManager.FUSED_PROVIDER else null,
+                LocationManager.GPS_PROVIDER,
+                LocationManager.NETWORK_PROVIDER
+            ).filter {
+                try {
+                    locationManager.allProviders.contains(it)
+                } catch (_: Exception) {
+                    false
+                }
+            }
+
+            val lastBest = providers.mapNotNull { p ->
+                try { locationManager.getLastKnownLocation(p) } catch (_: Exception) { null }
+            }.maxByOrNull { it.time }
+
+            if (lastBest != null) {
+                scope.launch(Dispatchers.IO) {
+                    resolveAddressFromLocation(lastBest)
+                }
+            } else {
+                fullStreetName = "Szukanie satelitów GPS..."
+            }
+
+            providers.forEach { provider ->
+                try {
+                    locationManager.requestLocationUpdates(provider, 5000L, 10f, locListener)
+                } catch (_: Exception) { }
+            }
         } else {
             fullStreetName = "Brak uprawnień GPS"
+            gpsFixActive = false
         }
 
         onDispose {
@@ -329,8 +481,8 @@ fun PassatMibCompleteApp() {
         }
     }
 
-    val mibBgDark = Color(0xFF101318)
-    val mibBlueAccent = Color(0xFF1E88E5)
+    val mibBgDark = Color(0xFF0D1015)
+    val mibAccent = activeTheme.accent
 
     Box(
         modifier = Modifier
@@ -342,47 +494,98 @@ fun PassatMibCompleteApp() {
                 val activeStation = stations.getOrNull(currentIndex.coerceIn(0, (stations.size - 1).coerceAtLeast(0)))
 
                 Column(modifier = Modifier.fillMaxSize()) {
+                    // GÓRNY PASEK STATUSU VW DISCOVER MEDIA / MIB2
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0xFF0B0D11))
+                            .background(Color(0xFF07090C))
+                            .border(0.5.dp, Color(0xFF1F2630))
                             .padding(horizontal = 16.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.AccessTime, contentDescription = null, tint = Color.LightGray, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.AccessTime, contentDescription = null, tint = Color(0xFFB0BEC5), modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(currentTime, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text(currentTime, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.width(12.dp))
+                            Box(
+                                modifier = Modifier
+                                    .background(Color(0xFF1A2029), RoundedCornerShape(3.dp))
+                                    .border(0.5.dp, mibAccent.copy(alpha = 0.6f), RoundedCornerShape(3.dp))
+                                    .padding(horizontal = 6.dp, vertical = 1.dp)
+                            ) {
+                                Text(
+                                    text = if (isFmMode) "FM" else "WEB-RDS",
+                                    color = mibAccent,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Navigation,
+                                contentDescription = null,
+                                tint = if (gpsFixActive) mibAccent else Color.Gray,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = fullStreetName,
+                                color = Color(0xFFE0E6ED),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Navigation, contentDescription = null, tint = mibBlueAccent, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(fullStreetName, color = Color.LightGray, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                text = if (isPlaying) "STEREO" else "PAUZA",
+                                color = if (isPlaying) Color(0xFF66BB6A) else Color.Gray,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = activeStation?.rdsPty ?: "TP",
+                                color = Color(0xFF90A4AE),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
-
-                        Text(
-                            text = if (isFmMode) "FM" else "ONLINE",
-                            color = mibBlueAccent,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold
-                        )
                     }
 
+                    // ŚRODKOWY PANEL AKTYWNEJ STACJI + ROZBUDOWANY RDS MIB2
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color(0xFF141922), Color(0xFF0D1015))
+                                )
+                            )
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(52.dp)
+                                .size(54.dp)
                                 .clip(RoundedCornerShape(4.dp))
-                                .background(Color(0xFF1C222B))
-                                .border(1.dp, Color(0xFF364152), RoundedCornerShape(4.dp))
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(Color(0xFF28313E), Color(0xFF181E26))
+                                    )
+                                )
+                                .border(1.dp, Color(0xFF3E4B5B), RoundedCornerShape(4.dp))
                                 .clickable {
                                     if (stations.isNotEmpty()) {
                                         currentIndex = if (currentIndex - 1 < 0) stations.lastIndex else currentIndex - 1
@@ -393,36 +596,113 @@ fun PassatMibCompleteApp() {
                             Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Poprzednia", tint = Color.White, modifier = Modifier.size(34.dp))
                         }
 
-                        Column(
+                        Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .padding(horizontal = 12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                                .padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = activeStation?.name ?: "Brak stacji",
-                                color = Color.White,
-                                fontSize = 26.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = trackOrRadioText,
-                                color = Color(0xFFB0BEC5),
-                                fontSize = 15.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            if (activeStation != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(64.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(Color(activeStation.brandColorHex))
+                                        .border(1.dp, Color(0xFF455A64), RoundedCornerShape(4.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (showCoverMode && !currentCoverUrl.isNullOrBlank()) {
+                                        AsyncImage(
+                                            model = ImageRequest.Builder(context).data(currentCoverUrl).crossfade(true).build(),
+                                            contentDescription = "Okładka",
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    } else {
+                                        val txtColor = if (activeStation.brandColorHex == 0xFFFFD600 || activeStation.brandColorHex == 0xFFFFAB00 || activeStation.brandColorHex == 0xFFF9A825) Color.Black else Color.White
+                                        Text(
+                                            text = activeStation.name.uppercase(),
+                                            color = txtColor,
+                                            fontWeight = FontWeight.Black,
+                                            fontSize = 11.sp,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(4.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.width(14.dp))
+                            }
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = activeStation?.name ?: "Brak stacji",
+                                        color = Color.White,
+                                        fontSize = 24.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (activeStation != null) {
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(
+                                            text = String.format(Locale.US, "%.1f MHz", activeStation.fmFrequencyKhz / 1000f),
+                                            color = mibAccent,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+
+                                Spacer(Modifier.height(3.dp))
+
+                                if (rdsArtist.isNotBlank() && rdsTitle.isNotBlank()) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.Person, contentDescription = null, tint = mibAccent, modifier = Modifier.size(15.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            text = rdsArtist,
+                                            color = Color.White,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        Icon(Icons.Default.MusicNote, contentDescription = null, tint = Color(0xFF90A4AE), modifier = Modifier.size(15.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            text = rdsTitle,
+                                            color = Color(0xFFCFD8DC),
+                                            fontSize = 14.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        text = rdsRadioText,
+                                        color = Color(0xFFB0BEC5),
+                                        fontSize = 14.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                         }
 
                         Box(
                             modifier = Modifier
-                                .size(52.dp)
+                                .size(54.dp)
                                 .clip(RoundedCornerShape(4.dp))
-                                .background(Color(0xFF1C222B))
-                                .border(1.dp, Color(0xFF364152), RoundedCornerShape(4.dp))
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(Color(0xFF28313E), Color(0xFF181E26))
+                                    )
+                                )
+                                .border(1.dp, Color(0xFF3E4B5B), RoundedCornerShape(4.dp))
                                 .clickable {
                                     if (stations.isNotEmpty()) {
                                         currentIndex = (currentIndex + 1) % stations.size
@@ -434,17 +714,19 @@ fun PassatMibCompleteApp() {
                         }
                     }
 
+                    // WYSUWANA SKALA FM
                     AnimatedVisibility(visible = showFmScaleBar) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 24.dp, vertical = 4.dp)
-                                .background(Color(0xFF171C24), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 20.dp, vertical = 4.dp)
+                                .background(Color(0xFF151A22), RoundedCornerShape(4.dp))
+                                .border(1.dp, Color(0xFF2C3645), RoundedCornerShape(4.dp))
                                 .padding(horizontal = 16.dp, vertical = 6.dp)
                         ) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("87.5 MHz", color = Color.Gray, fontSize = 12.sp)
-                                Text(String.format(Locale.US, "%.1f MHz", fmFreqSlider), color = mibBlueAccent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text(String.format(Locale.US, "FM %.1f MHz", fmFreqSlider), color = mibAccent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                                 Text("108.0 MHz", color = Color.Gray, fontSize = 12.sp)
                             }
                             Slider(
@@ -452,15 +734,16 @@ fun PassatMibCompleteApp() {
                                 onValueChange = {
                                     fmFreqSlider = it
                                     if (isFmMode) {
-                                        trackOrRadioText = String.format(Locale.US, "%.1f MHz • Strojenie ręczne", it)
+                                        rdsRadioText = String.format(Locale.US, "%.1f MHz • Strojenie ręczne FM", it)
                                     }
                                 },
                                 valueRange = 87.5f..108.0f,
-                                colors = SliderDefaults.colors(thumbColor = mibBlueAccent, activeTrackColor = mibBlueAccent)
+                                colors = SliderDefaults.colors(thumbColor = mibAccent, activeTrackColor = mibAccent)
                             )
                         }
                     }
 
+                    // KARUZELA 5 KAFELKÓW PRESETÓW MIB2
                     val pageCount = ((stations.size + 4) / 5).coerceAtLeast(1)
                     val pagerState = rememberPagerState(pageCount = { pageCount })
 
@@ -497,11 +780,11 @@ fun PassatMibCompleteApp() {
                                         Column(
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .height(145.dp)
+                                                .height(148.dp)
                                                 .clip(RoundedCornerShape(4.dp))
                                                 .border(
                                                     width = if (isSelected) 3.dp else 1.dp,
-                                                    color = if (isSelected) mibBlueAccent else Color(0xFF37474F),
+                                                    color = if (isSelected) mibAccent else Color(0xFF37474F),
                                                     shape = RoundedCornerShape(4.dp)
                                                 )
                                                 .combinedClickable(
@@ -511,7 +794,7 @@ fun PassatMibCompleteApp() {
                                                         if (currentSt != null && idx != currentIndex) {
                                                             stations[idx] = currentSt
                                                             saveStationsToPrefs(context, stations)
-                                                            Toast.makeText(context, "Zapisano ${currentSt.name} na kafelku ${idx + 1}", Toast.LENGTH_SHORT).show()
+                                                            Toast.makeText(context, "Zapisano ${currentSt.name} na pozycji ${idx + 1}", Toast.LENGTH_SHORT).show()
                                                         }
                                                     }
                                                 )
@@ -520,7 +803,7 @@ fun PassatMibCompleteApp() {
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .fillMaxWidth()
-                                                    .background(Color(0xFFF2F4F7)),
+                                                    .background(Color(0xFFECEFF1)),
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 val displayCover = isSelected && showCoverMode && !currentCoverUrl.isNullOrBlank()
@@ -548,12 +831,12 @@ fun PassatMibCompleteApp() {
                                                     )
                                                 } else {
                                                     val badgeColor = Color(st.brandColorHex)
-                                                    val textColor = if (st.brandColorHex == 0xFFFFD600 || st.brandColorHex == 0xFFFFAB00) Color.Black else Color.White
+                                                    val textColor = if (st.brandColorHex == 0xFFFFD600 || st.brandColorHex == 0xFFFFAB00 || st.brandColorHex == 0xFFF9A825) Color.Black else Color.White
                                                     Box(
                                                         modifier = Modifier
-                                                            .padding(8.dp)
+                                                            .padding(7.dp)
                                                             .fillMaxSize()
-                                                            .clip(RoundedCornerShape(6.dp))
+                                                            .clip(RoundedCornerShape(5.dp))
                                                             .background(badgeColor),
                                                         contentAlignment = Alignment.Center
                                                     ) {
@@ -561,7 +844,7 @@ fun PassatMibCompleteApp() {
                                                             text = st.name.uppercase(),
                                                             color = textColor,
                                                             fontWeight = FontWeight.ExtraBold,
-                                                            fontSize = 15.sp,
+                                                            fontSize = 14.sp,
                                                             textAlign = TextAlign.Center,
                                                             maxLines = 2,
                                                             overflow = TextOverflow.Ellipsis,
@@ -569,12 +852,26 @@ fun PassatMibCompleteApp() {
                                                         )
                                                     }
                                                 }
+
+                                                Box(
+                                                    modifier = Modifier
+                                                        .align(Alignment.TopStart)
+                                                        .background(Color(0xCC10141A), RoundedCornerShape(bottomEnd = 4.dp))
+                                                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "${idx + 1}",
+                                                        color = Color.White,
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
                                             }
 
                                             Box(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .background(if (isSelected) Color(0xFF1565C0) else Color(0xFF263238))
+                                                    .background(if (isSelected) activeTheme.selectionBg else Color(0xFF212934))
                                                     .padding(vertical = 5.dp, horizontal = 4.dp),
                                                 contentAlignment = Alignment.Center
                                             ) {
@@ -592,9 +889,9 @@ fun PassatMibCompleteApp() {
                                         Box(
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .height(145.dp)
+                                                .height(148.dp)
                                                 .clip(RoundedCornerShape(4.dp))
-                                                .background(Color(0xFF161B22))
+                                                .background(Color(0xFF141920))
                                                 .border(1.dp, Color(0xFF263238), RoundedCornerShape(4.dp)),
                                             contentAlignment = Alignment.Center
                                         ) {
@@ -606,6 +903,7 @@ fun PassatMibCompleteApp() {
                         }
                     }
 
+                    // WSKAŹNIK STRON PRESETÓW
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -618,22 +916,28 @@ fun PassatMibCompleteApp() {
                                     .padding(horizontal = 4.dp)
                                     .size(if (pagerState.currentPage == p) 8.dp else 6.dp)
                                     .clip(CircleShape)
-                                    .background(if (pagerState.currentPage == p) mibBlueAccent else Color.Gray)
+                                    .background(if (pagerState.currentPage == p) mibAccent else Color.Gray)
                             )
                         }
                     }
 
+                    // DOLNY PASEK FUNKCYJNY VW DISCOVER MEDIA / MIB2
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(62.dp)
-                            .background(Color(0xFF151921))
-                            .border(1.dp, Color(0xFF2B323E)),
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color(0xFF1D232D), Color(0xFF10141B))
+                                )
+                            )
+                            .border(1.dp, Color(0xFF2E3746)),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         MibBottomTab(
                             title = "Pasmo",
                             subtitle = if (isFmMode) "FM" else "ONLINE",
+                            accent = mibAccent,
                             modifier = Modifier.weight(1f)
                         ) {
                             isFmMode = !isFmMode
@@ -643,6 +947,7 @@ fun PassatMibCompleteApp() {
                         MibBottomTab(
                             title = "Lista stacji",
                             icon = Icons.AutoMirrored.Filled.List,
+                            accent = mibAccent,
                             modifier = Modifier.weight(1f)
                         ) {
                             currentScreen = AppScreen.SEARCH
@@ -653,6 +958,7 @@ fun PassatMibCompleteApp() {
                             title = "Ręcznie",
                             icon = Icons.Default.Tune,
                             active = showFmScaleBar,
+                            accent = mibAccent,
                             modifier = Modifier.weight(1f)
                         ) {
                             showFmScaleBar = !showFmScaleBar
@@ -663,6 +969,7 @@ fun PassatMibCompleteApp() {
                             title = "Widok",
                             subtitle = if (showCoverMode) "OKŁADKA" else "LOGO",
                             active = showCoverMode,
+                            accent = mibAccent,
                             modifier = Modifier.weight(1f)
                         ) {
                             showCoverMode = !showCoverMode
@@ -670,8 +977,9 @@ fun PassatMibCompleteApp() {
                         VerticalDivider(color = Color(0xFF2E3744), modifier = Modifier.height(36.dp))
 
                         MibBottomTab(
-                            title = "Ustawien.",
-                            icon = Icons.Default.Settings,
+                            title = "Menu",
+                            icon = Icons.Default.Apps,
+                            accent = mibAccent,
                             modifier = Modifier.weight(1f)
                         ) {
                             currentScreen = AppScreen.MENU
@@ -682,17 +990,21 @@ fun PassatMibCompleteApp() {
 
             AppScreen.MENU -> {
                 MibGridMenuScreen(
+                    activeTheme = activeTheme,
                     onSelectScreen = { screen -> currentScreen = screen },
                     onBackToRadio = { currentScreen = AppScreen.RADIO }
                 )
             }
 
             AppScreen.SEARCH -> {
-                StationSearchAndSaveScreen(
+                PolishStationSearchScreen(
+                    activeTheme = activeTheme,
                     savedStations = stations,
                     onPlayTemp = { st ->
                         isFmMode = false
-                        trackOrRadioText = "Podgląd: ${st.name}"
+                        rdsArtist = ""
+                        rdsTitle = ""
+                        rdsRadioText = "Podgląd PL: ${st.name} (${st.category})"
                         exoPlayer.setMediaItem(MediaItem.fromUri(st.streamUrl))
                         exoPlayer.prepare()
                         exoPlayer.play()
@@ -710,6 +1022,7 @@ fun PassatMibCompleteApp() {
 
             AppScreen.CAR -> {
                 MibCarStatusScreen(
+                    activeTheme = activeTheme,
                     onOpenClimate = { currentScreen = AppScreen.CLIMATE },
                     onBack = { currentScreen = AppScreen.MENU }
                 )
@@ -717,6 +1030,7 @@ fun PassatMibCompleteApp() {
 
             AppScreen.CLIMATE -> {
                 MibClimateScreen(
+                    activeTheme = activeTheme,
                     leftTemp = leftTemp,
                     rightTemp = rightTemp,
                     fanSpeed = fanSpeed,
@@ -744,6 +1058,7 @@ fun PassatMibCompleteApp() {
 
             AppScreen.AMBIENT -> {
                 MibAmbientScreen(
+                    activeTheme = activeTheme,
                     isOn = isAmbientOn,
                     selectedColor = ambientColor,
                     brightness = ambientBrightness,
@@ -757,19 +1072,37 @@ fun PassatMibCompleteApp() {
                     onBack = { currentScreen = AppScreen.MENU }
                 )
             }
+
+            AppScreen.SETTINGS -> {
+                MibSettingsScreen(
+                    activeTheme = activeTheme,
+                    onSelectTheme = { newTheme ->
+                        activeTheme = newTheme
+                        saveThemeToPrefs(context, newTheme)
+                    },
+                    onResetStations = {
+                        stations.clear()
+                        stations.addAll(getDefaultPresets())
+                        saveStationsToPrefs(context, stations)
+                        currentIndex = 0
+                        Toast.makeText(context, "Przywrócono domyślną listę 15 polskich stacji", Toast.LENGTH_SHORT).show()
+                    },
+                    onBack = { currentScreen = AppScreen.MENU }
+                )
+            }
         }
 
         if (stationToAssign != null) {
             val st = stationToAssign!!
             AlertDialog(
                 onDismissRequest = { stationToAssign = null },
-                containerColor = Color(0xFF1A1F29),
+                containerColor = Color(0xFF181D26),
                 titleContentColor = Color.White,
                 textContentColor = Color.LightGray,
                 title = { Text("Zapisz stację: ${st.name}") },
                 text = {
                     Column {
-                        Text("Wybierz numer kafelka (1–15), pod którym ma zostać zapisana stacja:")
+                        Text("Wybierz numer kafelka (1–15), pod którym zapisać polską stację:")
                         Spacer(Modifier.height(10.dp))
                         LazyColumn(modifier = Modifier.height(220.dp)) {
                             items(15) { slotIdx ->
@@ -791,7 +1124,7 @@ fun PassatMibCompleteApp() {
                                         .padding(vertical = 8.dp, horizontal = 6.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text("Kafelek ${slotIdx + 1}", color = Color(0xFF42A5F5), fontWeight = FontWeight.Bold)
+                                    Text("Kafelek ${slotIdx + 1}", color = mibAccent, fontWeight = FontWeight.Bold)
                                     Text(existingName, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 HorizontalDivider(color = Color(0xFF2C3442))
@@ -845,6 +1178,7 @@ fun MibBottomTab(
     subtitle: String? = null,
     icon: ImageVector? = null,
     active: Boolean = false,
+    accent: Color = Color(0xFF1E88E5),
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -858,7 +1192,7 @@ fun MibBottomTab(
     ) {
         Text(
             text = title,
-            color = if (active) Color(0xFF42A5F5) else Color.White,
+            color = if (active) accent else Color.White,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1
@@ -867,7 +1201,7 @@ fun MibBottomTab(
         if (subtitle != null) {
             Text(
                 text = subtitle,
-                color = if (active) Color(0xFF42A5F5) else Color(0xFFB0BEC5),
+                color = if (active) accent else Color(0xFFB0BEC5),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -875,7 +1209,7 @@ fun MibBottomTab(
             Icon(
                 imageVector = icon,
                 contentDescription = title,
-                tint = if (active) Color(0xFF42A5F5) else Color.LightGray,
+                tint = if (active) accent else Color.LightGray,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -884,6 +1218,7 @@ fun MibBottomTab(
 
 @Composable
 fun MibGridMenuScreen(
+    activeTheme: VwMibTheme,
     onSelectScreen: (AppScreen) -> Unit,
     onBackToRadio: () -> Unit
 ) {
@@ -892,7 +1227,7 @@ fun MibGridMenuScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0C0F14))
+            .background(Color(0xFF0A0D12))
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
@@ -903,7 +1238,7 @@ fun MibGridMenuScreen(
                 val topX = w / 2f + i * (w / 32f)
                 val bottomX = w / 2f + i * (w / 9f)
                 drawLine(
-                    color = Color(0xFF1E2633),
+                    color = activeTheme.accent.copy(alpha = 0.16f),
                     start = Offset(topX, horizonY),
                     end = Offset(bottomX, h),
                     strokeWidth = 2f
@@ -922,9 +1257,9 @@ fun MibGridMenuScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("MENU GŁÓWNE VW MIB", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("VW DISCOVER MEDIA — MENU", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 TextButton(onClick = onBackToRadio) {
-                    Text("Wróć do Radia", color = Color(0xFF42A5F5), fontSize = 15.sp)
+                    Text("Wróć do Radia", color = activeTheme.accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -932,10 +1267,10 @@ fun MibGridMenuScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                MibMenuTile("Radio", Icons.Default.Radio, Color(0xFF1E88E5), Modifier.weight(1f)) {
+                MibMenuTile("Radio", Icons.Default.Radio, activeTheme.accent, Modifier.weight(1f)) {
                     onSelectScreen(AppScreen.RADIO)
                 }
-                MibMenuTile("Media", Icons.Default.MusicNote, Color(0xFF00ACC1), Modifier.weight(1f)) {
+                MibMenuTile("Stacje PL", Icons.Default.MusicNote, Color(0xFF00ACC1), Modifier.weight(1f)) {
                     onSelectScreen(AppScreen.SEARCH)
                 }
                 MibMenuTile("Nawigacja", Icons.Default.Explore, Color(0xFF43A047), Modifier.weight(1f)) {
@@ -947,9 +1282,8 @@ fun MibGridMenuScreen(
                         Toast.makeText(context, "Nie znaleziono Yanosik / Google Maps", Toast.LENGTH_SHORT).show()
                     }
                 }
-                MibMenuTile("Ruch drogowy", Icons.Default.Traffic, Color(0xFFFB8C00), Modifier.weight(1f)) {
-                    Toast.makeText(context, "Nasłuch alertów Yanosik aktywny", Toast.LENGTH_SHORT).show()
-                    onSelectScreen(AppScreen.RADIO)
+                MibMenuTile("Klimatyzacja", Icons.Default.AcUnit, Color(0xFF039BE5), Modifier.weight(1f)) {
+                    onSelectScreen(AppScreen.CLIMATE)
                 }
             }
 
@@ -961,14 +1295,14 @@ fun MibGridMenuScreen(
                     val dial = Intent(Intent.ACTION_DIAL)
                     try { context.startActivity(dial) } catch (_: Exception) { }
                 }
-                MibMenuTile("Samochód", Icons.Default.DirectionsCar, Color(0xFF546E7A), Modifier.weight(1f)) {
+                MibMenuTile("Samochód", Icons.Default.DirectionsCar, Color(0xFF78909C), Modifier.weight(1f)) {
                     onSelectScreen(AppScreen.CAR)
                 }
                 MibMenuTile("Ambient LED", Icons.Default.Lightbulb, Color(0xFF8E24AA), Modifier.weight(1f)) {
                     onSelectScreen(AppScreen.AMBIENT)
                 }
-                MibMenuTile("Klimatyzacja", Icons.Default.AcUnit, Color(0xFF039BE5), Modifier.weight(1f)) {
-                    onSelectScreen(AppScreen.CLIMATE)
+                MibMenuTile("Motywy / Ust.", Icons.Default.Palette, activeTheme.accent, Modifier.weight(1f)) {
+                    onSelectScreen(AppScreen.SETTINGS)
                 }
             }
 
@@ -1021,7 +1355,8 @@ fun MibMenuTile(
 }
 
 @Composable
-fun StationSearchAndSaveScreen(
+fun PolishStationSearchScreen(
+    activeTheme: VwMibTheme,
     savedStations: List<HybridStation>,
     onPlayTemp: (HybridStation) -> Unit,
     onRequestAssign: (HybridStation) -> Unit,
@@ -1029,14 +1364,33 @@ fun StationSearchAndSaveScreen(
     onClose: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val allBuiltInPolish = remember { getAllPolishStations() }
     var query by remember { mutableStateOf("") }
-    var isSearching by remember { mutableStateOf(false) }
-    var searchResults by remember { mutableStateOf<List<HybridStation>>(emptyList()) }
+    var selectedCategory by remember { mutableStateOf("Wszystkie") }
+    var isSearchingOnline by remember { mutableStateOf(false) }
+    var onlinePolishResults by remember { mutableStateOf<List<HybridStation>>(emptyList()) }
+
+    val categories = listOf("Wszystkie", "Ogólnopolskie", "EDM / Yanosik", "Świętokrzyskie", "Zapisane (1-15)")
+
+    val filteredBuiltIn = remember(query, selectedCategory) {
+        allBuiltInPolish.filter { st ->
+            val matchesCat = when (selectedCategory) {
+                "Wszystkie", "Zapisane (1-15)" -> true
+                else -> st.category == selectedCategory
+            }
+            val q = query.trim().lowercase()
+            val matchesQuery = q.isEmpty() ||
+                st.name.lowercase().contains(q) ||
+                st.category.lowercase().contains(q) ||
+                st.rdsPty.lowercase().contains(q)
+            matchesCat && matchesQuery
+        }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF101318))
+            .background(Color(0xFF0D1015))
             .padding(16.dp)
     ) {
         Row(
@@ -1044,16 +1398,40 @@ fun StationSearchAndSaveScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("Lista stacji i wyszukiwarka Online", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("Polska Baza Stacji (${allBuiltInPolish.size} wbudowanych + PL Online)", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Button(
                 onClick = onClose,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E88E5))
+                colors = ButtonDefaults.buttonColors(containerColor = activeTheme.accent)
             ) {
                 Text("Zamknij")
             }
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            categories.forEach { cat ->
+                val active = selectedCategory == cat
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(if (active) activeTheme.accent else Color(0xFF1A2029))
+                        .border(1.dp, if (active) activeTheme.accent else Color(0xFF333D4D), RoundedCornerShape(4.dp))
+                        .clickable {
+                            selectedCategory = cat
+                            onlinePolishResults = emptyList()
+                        }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Text(cat, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1062,13 +1440,13 @@ fun StationSearchAndSaveScreen(
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Wpisz np. EDM, Yanosik, RMF, Trance...", color = Color.Gray) },
+                placeholder = { Text("Szukaj tylko w PL: np. Ostrowiec, Kielce, Yanosik, EDM, RMF...", color = Color.Gray) },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = Color.White,
                     unfocusedTextColor = Color.White,
-                    focusedBorderColor = Color(0xFF1E88E5),
+                    focusedBorderColor = activeTheme.accent,
                     unfocusedBorderColor = Color.Gray
                 )
             )
@@ -1076,64 +1454,25 @@ fun StationSearchAndSaveScreen(
             Button(
                 onClick = {
                     if (query.isNotBlank()) {
-                        isSearching = true
+                        isSearchingOnline = true
                         scope.launch {
-                            searchResults = searchRadioBrowser(query.trim())
-                            isSearching = false
+                            onlinePolishResults = searchPolishRadioBrowserOnly(query.trim())
+                            isSearchingOnline = false
                         }
                     }
                 },
                 modifier = Modifier.height(54.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E88E5))
+                colors = ButtonDefaults.buttonColors(containerColor = activeTheme.accent)
             ) {
                 Icon(Icons.Default.Search, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
-                Text("Szukaj")
+                Text("Szukaj w PL")
             }
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
 
-        if (isSearching) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = Color(0xFF1E88E5))
-            }
-        } else if (searchResults.isNotEmpty()) {
-            Text("Wyniki wyszukiwania (${searchResults.size}):", color = Color(0xFF42A5F5), fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
-            LazyColumn(modifier = Modifier.weight(1f)) {
-                items(searchResults) { st ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                            .background(Color(0xFF1A202A), RoundedCornerShape(6.dp))
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(st.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(st.streamUrl, color = Color.Gray, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        Row {
-                            OutlinedButton(onClick = { onPlayTemp(st) }) {
-                                Text("Odsłuchaj", color = Color.White)
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Button(
-                                onClick = { onRequestAssign(st) },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32))
-                            ) {
-                                Text("Zapisz w...")
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-            Text("Twoje zapisane kafelki (kliknij, aby włączyć):", color = Color.LightGray, fontSize = 14.sp)
-            Spacer(Modifier.height(6.dp))
+        if (selectedCategory == "Zapisane (1-15)") {
             LazyColumn(modifier = Modifier.weight(1f)) {
                 items(savedStations.size) { idx ->
                     val st = savedStations[idx]
@@ -1141,13 +1480,65 @@ fun StationSearchAndSaveScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 3.dp)
-                            .background(Color(0xFF181D26), RoundedCornerShape(6.dp))
+                            .background(Color(0xFF181D26), RoundedCornerShape(5.dp))
                             .clickable { onSelectSaved(idx) }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("${idx + 1}. ${st.name}", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                        Text(String.format(Locale.US, "%.1f MHz", st.fmFrequencyKhz / 1000f), color = Color(0xFF42A5F5))
+                        Column {
+                            Text("${idx + 1}. ${st.name}", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Text("${st.category} • ${st.rdsPty}", color = Color.Gray, fontSize = 12.sp)
+                        }
+                        Text(String.format(Locale.US, "%.1f MHz", st.fmFrequencyKhz / 1000f), color = activeTheme.accent, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        } else {
+            val combinedList = remember(filteredBuiltIn, onlinePolishResults) {
+                val seenNames = filteredBuiltIn.map { it.name.lowercase() }.toSet()
+                filteredBuiltIn + onlinePolishResults.filter { it.name.lowercase() !in seenNames }
+            }
+
+            if (isSearchingOnline) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = activeTheme.accent)
+                }
+            } else {
+                LazyColumn(modifier = Modifier.weight(1f)) {
+                    items(combinedList) { st ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 3.dp)
+                                .background(Color(0xFF171C24), RoundedCornerShape(5.dp))
+                                .border(0.5.dp, Color(0xFF283140), RoundedCornerShape(5.dp))
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(st.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    text = "${st.category} • ${String.format(Locale.US, "%.1f MHz", st.fmFrequencyKhz / 1000f)} • ${st.rdsPty}",
+                                    color = activeTheme.accent,
+                                    fontSize = 12.sp,
+                                    maxLines = 1
+                                )
+                            }
+                            Row {
+                                OutlinedButton(onClick = { onPlayTemp(st) }) {
+                                    Text("Odsłuchaj", color = Color.White, fontSize = 12.sp)
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Button(
+                                    onClick = { onRequestAssign(st) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32))
+                                ) {
+                                    Text("Zapisz w...", fontSize = 12.sp)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1156,32 +1547,93 @@ fun StationSearchAndSaveScreen(
 }
 
 @Composable
-fun MibCarStatusScreen(onOpenClimate: () -> Unit, onBack: () -> Unit) {
+fun MibSettingsScreen(
+    activeTheme: VwMibTheme,
+    onSelectTheme: (VwMibTheme) -> Unit,
+    onResetStations: () -> Unit,
+    onBack: () -> Unit
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF101318))
+            .background(Color(0xFF0D1015))
             .padding(20.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("STATUS POJAZDU — VW PASSAT", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Button(onClick = onBack, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E88E5))) {
+            Text("USTAWIENIA SYSTEMU MIB2 / MOTYWY VW", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Button(onClick = onBack, colors = ButtonDefaults.buttonColors(containerColor = activeTheme.accent)) {
+                Text("Powrót")
+            }
+        }
+
+        Column {
+            Text("Wybierz schemat kolorystyczny kokpitu VW Discover Media:", color = Color.LightGray, fontSize = 15.sp)
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                VwMibTheme.entries.forEach { theme ->
+                    val selected = theme == activeTheme
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (selected) Color(0xFF1F2733) else Color(0xFF151921))
+                            .border(if (selected) 2.dp else 1.dp, if (selected) theme.accent else Color(0xFF333E4F), RoundedCornerShape(6.dp))
+                            .clickable { onSelectTheme(theme) }
+                            .padding(12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(theme.accent)
+                                .border(2.dp, Color.White, CircleShape)
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(theme.label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                    }
+                }
+            }
+        }
+
+        Button(
+            onClick = onResetStations,
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF37474F))
+        ) {
+            Text("Przywróć fabryczną listę 15 polskich stacji na kafelkach")
+        }
+    }
+}
+
+@Composable
+fun MibCarStatusScreen(activeTheme: VwMibTheme, onOpenClimate: () -> Unit, onBack: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF0D1015))
+            .padding(20.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("STATUS POJAZDU — VW PASSAT B6", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Button(onClick = onBack, colors = ButtonDefaults.buttonColors(containerColor = activeTheme.accent)) {
                 Text("Powrót")
             }
         }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            CarStatCard("Średnie spalanie", "6.4 l/100km", Modifier.weight(1f))
-            CarStatCard("Zasięg paliwa", "640 km", Modifier.weight(1f))
-            CarStatCard("Napięcie aku.", "14.2 V", Modifier.weight(1f))
-            CarStatCard("Status drzwi", "Zamknięte", Modifier.weight(1f))
+            CarStatCard("Średnie spalanie", "6.2 l/100km", activeTheme.accent, Modifier.weight(1f))
+            CarStatCard("Zasięg paliwa", "680 km", activeTheme.accent, Modifier.weight(1f))
+            CarStatCard("Napięcie aku.", "14.2 V", activeTheme.accent, Modifier.weight(1f))
+            CarStatCard("Status drzwi", "Zamknięte", activeTheme.accent, Modifier.weight(1f))
         }
 
         Button(
             onClick = onOpenClimate,
             modifier = Modifier.fillMaxWidth().height(52.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0277BD))
+            colors = ButtonDefaults.buttonColors(containerColor = activeTheme.accent)
         ) {
             Text("Otwórz panel Klimatyzacji Climatronic", fontSize = 16.sp)
         }
@@ -1189,11 +1641,11 @@ fun MibCarStatusScreen(onOpenClimate: () -> Unit, onBack: () -> Unit) {
 }
 
 @Composable
-fun CarStatCard(title: String, value: String, modifier: Modifier = Modifier) {
+fun CarStatCard(title: String, value: String, accent: Color, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
-            .background(Color(0xFF181E27), RoundedCornerShape(8.dp))
-            .border(1.dp, Color(0xFF2E3846), RoundedCornerShape(8.dp))
+            .background(Color(0xFF181E27), RoundedCornerShape(6.dp))
+            .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -1205,6 +1657,7 @@ fun CarStatCard(title: String, value: String, modifier: Modifier = Modifier) {
 
 @Composable
 fun MibClimateScreen(
+    activeTheme: VwMibTheme,
     leftTemp: Float,
     rightTemp: Float,
     fanSpeed: Int,
@@ -1222,13 +1675,13 @@ fun MibClimateScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF101318))
+            .background(Color(0xFF0D1015))
             .padding(20.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("CLIMATRONIC", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Button(onClick = onBack, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E88E5))) {
+            Button(onClick = onBack, colors = ButtonDefaults.buttonColors(containerColor = activeTheme.accent)) {
                 Text("Powrót")
             }
         }
@@ -1260,7 +1713,7 @@ fun MibClimateScreen(
                 }
                 Button(
                     onClick = onToggleSync,
-                    colors = ButtonDefaults.buttonColors(containerColor = if (isSync) Color(0xFF1E88E5) else Color.DarkGray)
+                    colors = ButtonDefaults.buttonColors(containerColor = if (isSync) activeTheme.accent else Color.DarkGray)
                 ) {
                     Text("SYNC")
                 }
@@ -1286,6 +1739,7 @@ fun MibClimateScreen(
 
 @Composable
 fun MibAmbientScreen(
+    activeTheme: VwMibTheme,
     isOn: Boolean,
     selectedColor: Color,
     brightness: Float,
@@ -1308,13 +1762,13 @@ fun MibAmbientScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF101318))
+            .background(Color(0xFF0D1015))
             .padding(20.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("OŚWIETLENIE AMBIENTE (Połączono: $connectedCount)", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Button(onClick = onBack, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E88E5))) {
+            Button(onClick = onBack, colors = ButtonDefaults.buttonColors(containerColor = activeTheme.accent)) {
                 Text("Powrót")
             }
         }
@@ -1369,10 +1823,44 @@ private fun scanAndConnectBle(context: Context, gatts: MutableList<BluetoothGatt
     })
 }
 
-private suspend fun searchRadioBrowser(query: String): List<HybridStation> = withContext(Dispatchers.IO) {
+private suspend fun reverseGeocodePolish(context: Context, lat: Double, lon: Double): String? {
+    return try {
+        val geocoder = Geocoder(context, Locale("pl", "PL"))
+        val address: Address? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            suspendCancellableCoroutine { cont ->
+                geocoder.getFromLocation(lat, lon, 1, object : Geocoder.GeocodeListener {
+                    override fun onGeocode(addresses: MutableList<Address>) {
+                        if (cont.isActive) cont.resume(addresses.firstOrNull())
+                    }
+
+                    override fun onError(errorMessage: String?) {
+                        if (cont.isActive) cont.resume(null)
+                    }
+                })
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            geocoder.getFromLocation(lat, lon, 1)?.firstOrNull()
+        }
+
+        if (address != null) {
+            val street = address.thoroughfare
+            val number = address.subThoroughfare
+            val city = address.locality ?: address.subAdminArea
+            listOfNotNull(
+                if (!street.isNullOrBlank()) listOfNotNull(street, number).joinToString(" ") else null,
+                city
+            ).filter { it.isNotBlank() }.distinct().joinToString(", ")
+        } else null
+    } catch (_: Exception) {
+        null
+    }
+}
+
+private suspend fun searchPolishRadioBrowserOnly(query: String): List<HybridStation> = withContext(Dispatchers.IO) {
     try {
         val encoded = URLEncoder.encode(query, "UTF-8")
-        val url = "https://de1.api.radio-browser.info/json/stations/byname/$encoded?limit=25&hidebroken=true"
+        val url = "https://de1.api.radio-browser.info/json/stations/search?name=$encoded&countrycode=PL&limit=30&hidebroken=true&order=votes&reverse=true"
         val jsonStr = URL(url).readText()
         val arr = JSONArray(jsonStr)
         val results = mutableListOf<HybridStation>()
@@ -1380,13 +1868,16 @@ private suspend fun searchRadioBrowser(query: String): List<HybridStation> = wit
             val o = arr.getJSONObject(i)
             val stream = o.optString("url_resolved").ifBlank { o.optString("url") }
             if (stream.isNotBlank()) {
+                val tags = o.optString("tags", "POLSKA").uppercase().take(22).ifBlank { "POLSKA" }
                 results.add(
                     HybridStation(
-                        name = o.optString("name", "Radio").trim(),
+                        name = o.optString("name", "Polskie Radio").trim(),
                         fmFrequencyKhz = 98000,
                         streamUrl = stream,
                         logoUrl = o.optString("favicon", ""),
-                        brandColorHex = 0xFF1565C0
+                        brandColorHex = 0xFF1565C0,
+                        category = "Online PL",
+                        rdsPty = tags
                     )
                 )
             }
